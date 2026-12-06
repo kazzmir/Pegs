@@ -609,7 +609,7 @@
 (define-syntax* &Program
   (syntax-rules ()
     ((_ compstmt)
-     (void compstmt))))
+     (let () compstmt (void)))))
 
 (define-for-syntax (do-constant stx)
   (syntax-case stx (&Constant)
