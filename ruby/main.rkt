@@ -7,7 +7,6 @@
      (only-in srfi/13 string-reverse)
      racket/contract
 	 racket/set
-     unstable/match
      "debug.rkt"
      (for-syntax "debug.rkt")
 	 (for-syntax racket/base))
