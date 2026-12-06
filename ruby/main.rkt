@@ -6,8 +6,7 @@
      (prefix-in racket: racket/base)
      (only-in srfi/13 string-reverse)
      racket/contract
-	 racket/set
-     unstable/match
+     (only-in racket/string string-split)
      "debug.rkt"
      (for-syntax "debug.rkt")
 	 (for-syntax racket/base))
@@ -64,8 +63,10 @@
                    (send String new (format "Range ~a ~a"
                                             (convert-to-string start)
                                             (convert-to-string end))))
+                 (define/public (to-sequence)
+                   (in-range (convert-to-number start) (convert-to-number end)))
                  (define/public (to_a block)
-                   (send Array new #f (for/list ([i (in-range start end)]) i)))
+                   (send Array new #f (for/list ([i (to-sequence)]) i)))
                  (super-new)
                  ))))
 
@@ -87,15 +88,21 @@
          (define/public (chomp block)
            (make (remove-newline value)))
 
-         ;; FIXME: this doesn't split right
-         ;; Racket:
-         ;; > (regexp-split (pregexp "") "foo")
-         ;; '("" "f" "o" "o" "")
-         ;; Ruby:
-         ;; > "foo".split(//)
-         ;; ["f", "o", "o"]
-         (define/public (split block [arg (pregexp "")])
-           (send Array new #f (regexp-split arg value)))
+         (define/public (split block [arg " "])
+           (define separator (if (send String instance? arg)
+                               (send arg &ruby->native)
+                               arg))
+           (define parts
+             (cond
+               [(equal? separator " ") (string-split value)]
+               [(or (equal? separator "")
+                    (and (regexp? separator) (equal? (object-name separator) "")))
+                (map string (string->list value))]
+               [else
+                (define pattern (if (string? separator) (regexp-quote separator) separator))
+                (racket:reverse (dropf (racket:reverse (regexp-split pattern value))
+                                       (lambda (part) (string=? part ""))))]))
+           (send Array new #f parts))
 
          (define/public (&== block arg)
 		   (equal? value (send (send (convert-to-object arg) to_s #f) &ruby->native)))
@@ -183,8 +190,8 @@
                    (send String new #f (format "~a" value)))
 
                  (define/public (&<=> block arg)
-                   (if (send Fixnum instance? arg)
-                     (let ([him (get-field value arg)])
+                   (if (or (number? arg) (send Fixnum instance? arg))
+                     (let ([him (convert-to-number arg)])
                        (cond
                          [(< value him) -1]
                          [(= value him) 0]
@@ -268,13 +275,13 @@
            (make (filter (lambda (x) (send block call #f x)) value )))
 
          (define/public (sort block)
-           (make (racket:sort (get-values) (lambda (a b)
-                                             ;; todo: optimize for primitive types
-                                             (case (send (convert-to-object a)
-                                                         &<=> #f
-                                                         (convert-to-object b))
-                                               [(-1) #true]
-                                               [else #false])))))
+           (make (racket:sort (get-values)
+                              (lambda (a b)
+                                (define order (if block
+                                                (send block call #f a b)
+                                                (send (convert-to-object a) &<=> #f
+                                                      (convert-to-object b))))
+                                (negative? (convert-to-number order))))))
 
          (define/public (sort! block)
            (set! value (send (sort block) get-values))
@@ -464,7 +471,9 @@
                                       real-position)
                                    (fixnum->number range)))
            (set! value (append (take value real-position)
-                               (list (do-deep-copy expression))
+                               (if (send Array instance? expression)
+                                 (send expression get-values)
+                                 (list expression))
                                (drop value (+ real-position real-range))))
            this
 
@@ -483,18 +492,16 @@
 		   (make (take (drop value low)
                        (- high low))))
 
-		 (define/public (&& block arg)
-           (make (set-map (set-intersect (apply set value) (apply set (get-field value arg))) values)))
+         (define/public (&& block arg)
+           (define other (send arg get-values))
+           (make (remove-duplicates (filter (lambda (item) (member item other)) value))))
 
-		 (define/public (&or block arg)
-           (make (set-map (set-union (apply set value)
-                                     (apply set (get-field value arg)))
-                          values)))
+         (define/public (&or block arg)
+           (make (remove-duplicates (append value (send arg get-values)))))
 
-		 (define/public (&- block arg)
-		   (make (set-map (set-subtract (apply set value)
-					     (apply set (get-field value arg)))
-				  values)))
+         (define/public (&- block arg)
+           (define other (send arg get-values))
+           (make (filter-not (lambda (item) (member item other)) value)))
 
          (define/public (&<< block arg)
            (concat block (make (list arg))))
@@ -602,7 +609,7 @@
 (define-syntax* &Program
   (syntax-rules ()
     ((_ compstmt)
-     (time compstmt))))
+     (let () compstmt (void)))))
 
 (define-for-syntax (do-constant stx)
   (syntax-case stx (&Constant)
@@ -687,17 +694,20 @@
                      (fblock (if (syntax-e #'block)
                                (do-block #'block)
                                #'block)))
-         (let ([math-op (memq (syntax->datum #'fop) '(&- &+ &< &> &<= &>=))])
+         (let ([math-op (case (syntax-e #'fop)
+                          [(&-) #'-] [(&+) #'+] [(&<) #'<]
+                          [(&>) #'>] [(&<=) #'<=] [(&>=) #'>=]
+                          [else #f])])
            (syntax-case #'args (&Call-args)
              ((&Call-args (cargs ...) crest cblock)
               (with-syntax ([(cargs-eval ...) (generate-temporaries #'(cargs ...))])
                 (if math-op
-                  #'(let ([object-eval object]
+                  #`(let ([object-eval object]
                           [cargs-eval cargs]
                           ...)
                       (cond
                         [(number? object-eval)
-                         (+ object-eval (convert-to-number cargs-eval) ...)]
+                         (#,math-op object-eval (convert-to-number cargs-eval) ...)]
                         #;
                         [(and (number? object-eval)
                               (number? cargs-eval)
@@ -794,7 +804,8 @@
            (with-syntax ((var (variable #'lhs)))
              (if (bound? #'var)
                #'(begin (set! var expr)
-                        var)
+                        var
+                        continue ...)
                #'(let ((var expr))
                    var
                    continue ...)))]
@@ -986,11 +997,17 @@
          ;; (printf "Binding ~a args ~a\n" #'(margs ...) (syntax->datum #'(margs ...)))
          #'(define (d-id margs ...) dbody))))))
 
+(define (ruby-sequence value)
+  (cond
+    [(send Range instance? value) (send value to-sequence)]
+    [(send Array instance? value) (in-list (send value get-values))]
+    [else (error 'for "expected a Range or Array, got ~a" value)]))
+
 (define-syntax* (&For stx)
   (syntax-case stx ()
-    [(_ vars range body)
-     (with-syntax ([(var ...) (map variable (syntax->list #'vars))])
-       #'(for ([var ... range])
+    [(_ (item) iterable body)
+     (with-syntax ([var (variable #'item)])
+       #'(for ([var (ruby-sequence iterable)])
            body))]))
 
 (define-syntax* (&Range stx)

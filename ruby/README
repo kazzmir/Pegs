@@ -1,11 +1,23 @@
-This directory contains a ruby parser and a translator from ruby to racket
-  all-tests.ss - runs parsing tests on files in the `tests' directory
-  ast.ss - structure definitions representing the AST of ruby
-  main.ss - does the translation from parsed ruby to racket
-  Makefile - compiles the racket code to make it faster
-  old-parser.ss - first attempt at a ruby parser using a lex/yacc technique. not used anymore, but this file is around for historical purposes.
-  parse.ss - runs the parser on a ruby file
-  peg.ss 
-  ruby.ss - the PEG definition for ruby
-  run.ss - runs a ruby file and prints some statistics
-  translate.ss - translates ruby to an intermediate representation of s-expressions
+Ruby parser and experimental Ruby-to-Racket runtime
+
+Install Racket with `racket` and `raco` on PATH. From the repository root:
+
+    make -C ruby
+    ./ruby/ruby ruby/tests/run/test1.rb
+    ./ruby/parse ruby/tests/run/test1.rb
+    ./ruby/expand ruby/tests/run/test1.rb
+    make -C ruby test
+
+`ruby/ruby` runs scripts that begin with `#lang ruby`. `ruby/parse` prints
+parsed Ruby source, and `ruby/expand` shows the expanded Racket module. The
+launchers can be called from any working directory. This runtime implements a
+subset of Ruby, not a replacement for a general-purpose Ruby interpreter.
+
+The runtime smoke tests exercise `tests/run/*.rb`. For the larger parser
+corpus, run `(cd ruby && racket all-tests.rkt)`. The parser currently rejects
+`tests/passing/jruby/test_timeout.rb`, which uses the unsupported `for ... do`
+form.
+
+`ruby.rkt` defines the grammar, `ast.rkt` defines the AST, `translate.rkt`
+translates the AST, and `main.rkt` implements the runtime. `old-parser.ss` is
+an unused historical lexer/parser.

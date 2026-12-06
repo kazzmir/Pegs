@@ -8,7 +8,9 @@
   (let ((a (parse (string->path file))))
     (if a
       (pretty-print a)
-      (format "Could not parse ~a" file))))
+      (begin
+        (eprintf "Could not parse ~a\n" file)
+        (exit 1)))))
 
 (printf "~a\n"
 	(doit (command-line #:args (file) file)))
