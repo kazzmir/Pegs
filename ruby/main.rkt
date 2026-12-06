@@ -63,8 +63,10 @@
                    (send String new (format "Range ~a ~a"
                                             (convert-to-string start)
                                             (convert-to-string end))))
+                 (define/public (to-sequence)
+                   (in-range (convert-to-number start) (convert-to-number end)))
                  (define/public (to_a block)
-                   (send Array new #f (for/list ([i (in-range start end)]) i)))
+                   (send Array new #f (for/list ([i (to-sequence)]) i)))
                  (super-new)
                  ))))
 
@@ -793,7 +795,8 @@
            (with-syntax ((var (variable #'lhs)))
              (if (bound? #'var)
                #'(begin (set! var expr)
-                        var)
+                        var
+                        continue ...)
                #'(let ((var expr))
                    var
                    continue ...)))]
@@ -985,11 +988,17 @@
          ;; (printf "Binding ~a args ~a\n" #'(margs ...) (syntax->datum #'(margs ...)))
          #'(define (d-id margs ...) dbody))))))
 
+(define (ruby-sequence value)
+  (cond
+    [(send Range instance? value) (send value to-sequence)]
+    [(send Array instance? value) (in-list (send value get-values))]
+    [else (error 'for "expected a Range or Array, got ~a" value)]))
+
 (define-syntax* (&For stx)
   (syntax-case stx ()
-    [(_ vars range body)
-     (with-syntax ([(var ...) (map variable (syntax->list #'vars))])
-       #'(for ([var ... range])
+    [(_ (item) iterable body)
+     (with-syntax ([var (variable #'item)])
+       #'(for ([var (ruby-sequence iterable)])
            body))]))
 
 (define-syntax* (&Range stx)
