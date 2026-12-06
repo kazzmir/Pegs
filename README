@@ -1,6 +1,9 @@
 Peg generator in Racket (http://racket-lang.org)
 Github website: http://github.com/kazzmir/Pegs
 
+Run the PEG tests with `make test` (requires Racket and RackUnit).
+Try the interactive calculator with `racket peg-tests/calculator.rkt`.
+
 Features
   * Constructs a PEG at compile-time
   * Handles most of the normal PEG operators
