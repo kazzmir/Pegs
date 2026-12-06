@@ -1,8 +1,25 @@
 #lang racket/base
 
-(require (planet "main.ss" ("dherman" "memoize.plt" 3 1)))
 (require scheme/stxparam
          (for-syntax racket/base))
+
+;; Use a separate identity-based hash level for each argument, as parser
+;; inputs and grammar parameters are keyed by identity. Cache failures too.
+(define-syntax memo-lambda
+  (syntax-rules ()
+    [(_ (arg ...) body ...)
+     (let ([cache (make-hasheq)])
+       (lambda (arg ...)
+         (memo-ref! cache (arg ...) (lambda () body ...))))]))
+
+(define-syntax memo-ref!
+  (syntax-rules ()
+    [(_ cache () compute)
+     (hash-ref! cache #f compute)]
+    [(_ cache (arg) compute)
+     (hash-ref! cache arg compute)]
+    [(_ cache (arg rest ...) compute)
+     (memo-ref! (hash-ref! cache arg make-hasheq) (rest ...) compute)]))
 
 ;; * optimization idea
 ;; find the first possible character that all the productions of a nonterminal
