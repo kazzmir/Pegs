@@ -1,4 +1,4 @@
-#lang scheme
+#lang racket/base
 
 ;; A simple infix calculator made out of a peg
 ;; Try some of these inputs
@@ -10,30 +10,25 @@
 ;; 
 ;; Hit enter on a blank line to end input
 
-(require "../peg.ss")
-
-(define (convert-to-decimal n)
-  (if (= 0 n)
-    0
-    (/ n (expt 10 (ceiling (/ (log n) (log 10)))))))
+(require racket/math
+         racket/string
+         "../peg.rkt")
 
 (define calc
   (peg
-    (start s)
+    (start line)
     (grammar
-      (s (((* line)) $))
-      (line (((bind c expr) w "\n")
-	     (begin
-	       (printf "= ~a\n" c)
-	       c)))
+      (line ((w (bind result expr) w eof) result))
       (w (((* space-tab)) (void)))
       (space-tab ((" ") $)
 		 (("	") $))
       (expr ((prec1) $))
-      (num (((bind d digit) (bind rest (* digit)) (bind decimal (? "." (* digit))))
-	    (+ (string->number (apply string-append d rest))
-	       (convert-to-decimal
-		 (string->number (apply string-append "0" decimal))))))
+      (num (((bind digits (+ digit)) (bind decimal (? fraction)))
+            (string->number (string-append "#e"
+                                           (apply string-append digits)
+                                           (if (null? decimal) "" decimal)))))
+      (fraction (("." (bind digits (+ digit)))
+                 (apply string-append "." digits)))
       (base (("(" w (bind e expr) w ")") e)
 	    (((bind o op) w "(" w (bind e expr) w ")")
 	      (o e))
@@ -82,25 +77,24 @@
       (prec4 (("-" (bind n expr)) (- n))
 	     ((prec-last) $)))))
 
-(printf "Type some arithmetic, then hit enter. Press enter on a blank line to end the calculator\n")
-(printf "Try some of these examples:\n")
-(printf "1\n")
-(printf "1 + 1\n")
-(printf "5 * 90 - 32 / 2\n")
-(printf "cos(max(9+4,8 - 2)) - pi\n")
-(printf "\n")
+(module+ main
+  (displayln "Type an arithmetic expression, or enter a blank line to quit.")
+  (let loop ()
+    (define line (read-line))
+    (unless (or (eof-object? line) (string=? (string-trim line) ""))
+      (define result (parse calc line))
+      (if result
+          (printf "= ~a\n" result)
+          (displayln "Invalid expression"))
+      (loop))))
 
-(calc (let ((input (make-hash)))
-        (lambda (i)
-          (let ((n (hash-ref input i
-                             ;; now this is sort of a hack in that I know the peg
-                             ;; will only ever increment i by 1 so I only have to
-                             ;; read the next char, otherwise it will already be
-                             ;; in the hash.
-                             (lambda ()
-                               (let ((next (read-char)))
-                                 (hash-set! input i next)
-                                 next)))))
-            (if (eof-object? n)
-              end-of-input
-              n)))))
+(module+ test
+  (require rackunit)
+  (check-equal? (parse calc " 1 + 1 ") 2)
+  (check-equal? (parse calc "5 * 90 - 32 / 2") 434)
+  (check-equal? (parse calc "(2 + 3) * 4") 20)
+  (check-equal? (parse calc "max(9+4,8 - 2)") 13)
+  (check-= (parse calc "cos(max(9+4,8 - 2)) - pi") (- (cos 13) pi) 1e-12)
+  (check-equal? (parse calc "1.02 + 0.1") 28/25)
+  (check-false (parse calc "1 +"))
+  (check-false (parse calc "1 junk")))
