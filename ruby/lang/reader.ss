@@ -5,8 +5,7 @@
 #:whole-body-readers? #t
 
 (require "../ruby.rkt"
-         "../translate.rkt"
-         (only-in racket/pretty pretty-format))
+         "../translate.rkt")
 
 (define (ruby-read port)
   (syntax->datum (ruby-read-syntax #f port)))
@@ -17,7 +16,5 @@
     (let ((ast (parse port)))
       (when (not ast)
         (raise-syntax-error 'read "syntax error"))
-      (let ((expr (ruby-ast->syntax source-name ast position)))
-        (printf "Created ~a\n" (pretty-format (syntax->datum expr)))
-        (list expr)))))
+      (list (ruby-ast->syntax source-name ast position)))))
 )

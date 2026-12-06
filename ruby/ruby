@@ -1,6 +1,5 @@
 #!/bin/sh
 
-export PLTCOLLECTS=$PLTCOLLECTS:`pwd`/..
-# make
-# racket $*
-racket -l errortrace -t $*
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd) || exit 1
+export PLTCOLLECTS="$here/..:${PLTCOLLECTS-}"
+exec racket -l errortrace -u "$@"

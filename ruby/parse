@@ -1,3 +1,4 @@
 #!/bin/sh
 
-racket run.rkt $*
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd) || exit 1
+exec racket "$here/run.rkt" "$@"
